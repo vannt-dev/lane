@@ -550,6 +550,13 @@ next: cd F:/demo/wt/dfk-2 &amp;&amp; claude   (agents: lane brief dfk-2; when pu
               git hooks such as <code>pre-push</code> wait for a build slot.
             </p>
           </div>
+          <div class="card">
+            <h3 data-i18n="h.7.h">What each agent is doing</h3>
+            <p data-i18n="h.7">
+              <code>lane mark working|waiting|idle</code>, called from the agent's hooks, notes what the agent in a lane is doing, and
+              <code>lane list</code> shows it with its age, so you see which lane waits for you.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -753,6 +760,9 @@ export LANE_ROOT="$HOME/wt"</pre>
           'h.6.h': 'Ghi chú cho agent',
           'h.6':
             'Mỗi lane có một <code>CLAUDE.local.md</code> ghi các quy tắc này, và <code>lane brief</code> in chúng ra cho agent phụ. Các git hook nặng như <code>pre-push</code> chờ tới lượt build.',
+          'h.7.h': 'Mỗi agent đang làm gì',
+          'h.7':
+            '<code>lane mark working|waiting|idle</code>, gọi từ hook của agent, ghi lại agent trong một lane đang làm gì, và <code>lane list</code> hiện trạng thái đó kèm thời gian, nên bạn thấy lane nào đang chờ mình.',
           'round.h2': 'Một vòng với hai task',
           'round.sub': 'Hai agent trên một repository, từ lệnh đầu tiên tới khi trả slot.',
           'round.junto.h': 'Dùng cùng junto',
