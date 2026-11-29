@@ -1,4 +1,5 @@
 // Looking after all lanes: list them, clean up merged ones, remove one for good.
+import type { AgentState } from './agent.ts';
 import { branchDrops } from './branches.ts';
 import { MainClone } from './checkout.ts';
 import { config } from './config.ts';
@@ -10,6 +11,7 @@ import { Lane, stateText, type LaneState } from './lane.ts';
 import { spareHint } from './move.ts';
 import { currentDirs } from './sparse.ts';
 import { log, printTable } from './text.ts';
+import { age } from './worktrees.ts';
 
 /** One lane as `lane list` knows it; `lane list --json` prints these, the table is made from them. */
 export interface LaneInfo {
@@ -40,6 +42,8 @@ export interface LaneInfo {
   unpushed: number | null;
   /** The jj workspace the lane is (colocated jj repository): its name and `@`'s change id; null otherwise. */
   jj: { workspace: string; change: string } | null;
+  /** What the agent in the lane does, as its hooks said last (`lane mark`), since when and for how long; null when nothing said. */
+  agent: { state: AgentState; since: string; ms: number } | null;
   /** The branch's newest pull request, null when it has none; left out when not asked (--local, detached). */
   pr?: { number: number; state: string; checks: string } | null;
 }
@@ -65,9 +69,12 @@ export function laneInfo(l: Lane, opts: { local: boolean }): LaneInfo {
     // A detached slot has no branch to push: its commits (verify's merges) go when it is taken again.
     unpushed: l.exists && l.branch ? l.ahead() : null,
     jj: null,
+    agent: null,
   };
   const ws = l.jjWorkspace();
   if (ws) info.jj = { workspace: ws.name, change: ws.change };
+  const mark = l.agentMark();
+  if (mark) info.agent = { state: mark.state, since: new Date(mark.at).toISOString(), ms: Math.max(0, Date.now() - mark.at) };
   if (!opts.local && l.branch) {
     const pr = l.pr();
     info.pr = pr ? { number: pr.number, state: pr.state, checks: pr.checks } : null;
@@ -75,12 +82,14 @@ export function laneInfo(l: Lane, opts: { local: boolean }): LaneInfo {
   return info;
 }
 
-function tableRow(i: LaneInfo): string[] {
+function tableRow(i: LaneInfo, agents: boolean): string[] {
   const prText = i.pr === undefined ? '-' : i.pr ? `#${i.pr.number} ${i.pr.state.toLowerCase()} ${i.pr.checks}` : 'no PR';
   const local = i.changed === null ? '-' : `${i.changed} changed${i.unpushed === null ? '' : `, ${i.unpushed} unpushed`}`;
   const jj = i.jj ? ` (jj ${i.jj.workspace} @ ${i.jj.change})` : '';
   const branch = `${i.branch ?? '(detached)'}${i.sparse.length ? ` (sparse: ${i.sparse.join(', ')})` : ''}${jj}`;
-  return [`${i.name}${i.pool ? ` (${i.pool})` : ''}`, stateText({ ...i, since: i.heldSince === null ? null : Date.parse(i.heldSince) }), branch, local, prText];
+  const agent = agents ? [i.agent ? `${i.agent.state} ${age(i.agent.ms)}` : '-'] : [];
+  const state = stateText({ ...i, since: i.heldSince === null ? null : Date.parse(i.heldSince) });
+  return [`${i.name}${i.pool ? ` (${i.pool})` : ''}`, state, ...agent, branch, local, prText];
 }
 
 /** Every lane, as a table; `json`: as one JSON array on stdout and nothing else, for scripts and agents. */
@@ -88,7 +97,9 @@ export function cmdList(opts: { local: boolean; json?: boolean }): void {
   const lanes = Lane.all().map((l) => laneInfo(l, opts));
   if (opts.json) return log(JSON.stringify(lanes, null, 2));
   if (lanes.length === 0) return log(`no lanes under ${config.root}`);
-  printTable(['lane', 'state', 'branch', 'local', 'PR / CI'], lanes.map(tableRow));
+  // the agent column only once a lane has a mark: without the hooks of `lane mark` it would be all dashes
+  const agents = lanes.some((l) => l.agent !== null);
+  printTable(['lane', 'state', ...(agents ? ['agent'] : []), 'branch', 'local', 'PR / CI'], lanes.map((l) => tableRow(l, agents)));
   spareHint(lanes);
 }
 

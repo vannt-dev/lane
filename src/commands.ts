@@ -1,5 +1,6 @@
 // Working in one lane: take a slot, give it back, free a left-behind hold, its port and brief.
 import { spawnSync } from 'node:child_process';
+import { AGENT_STATES, clearMark, gitDirHere, setMark, type AgentState } from './agent.ts';
 import { MainClone } from './checkout.ts';
 import { checksFor } from './checks.ts';
 import { config, poolName } from './config.ts';
@@ -155,6 +156,20 @@ export function cmdFree(name: string, opts: { yes: boolean; force: boolean }): v
   if (!opts.yes) return log(`${lane.name} (${lane.stateText()}) can be freed. Run again with --yes.`);
   beforeGiveBack(lane);
   log(lane.giveBack(true));
+}
+
+/**
+ * `lane mark <state> [<lane>]`: notes what the agent in a lane does, for `lane list`. Made for
+ * the agent's hooks, so it prints nothing on stdout (a hook's stdout may reach the agent) and,
+ * with no lane named, does nothing outside a lane: the hooks can be set for every session.
+ */
+export function cmdMark(state: string, name?: string): void {
+  if (state !== 'clear' && !AGENT_STATES.includes(state as AgentState))
+    throw new Error(`lane mark takes ${AGENT_STATES.join(', ')} or clear, not "${state}"`);
+  const gitDir = name ? findLane(name).gitDir() : gitDirHere();
+  if (!gitDir) return void console.error('lane: not inside a lane; nothing marked');
+  if (state === 'clear') clearMark(gitDir);
+  else setMark(gitDir, state as AgentState);
 }
 
 /** A port of this slot's range: the usual port + slot × LANE_PORT_STRIDE + offset. */

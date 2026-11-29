@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { clearMark } from './agent.ts';
 import type { MainClone } from './checkout.ts';
 import { config, poolMax } from './config.ts';
 import { rootForNewSlot } from './fsutil.ts';
@@ -117,6 +118,8 @@ export class SlotPool {
       if (choice.kind === 'reuse') this.switchOrUnlock(mine, lease, target, dirs);
       const lane = this.slots().find((l) => l.slot === choice.n) ?? mine;
       lane.setMeta({ task, lease, start: lane.git('rev-parse', 'HEAD'), released: false, branch: lane.branch || undefined, ...(pool ? { pool } : {}) });
+      // what an agent of the task before said (a session that outlived its hold) is not this task's
+      clearMark(lane.gitDir());
       return { lane, reused: choice.kind === 'reuse' };
     }
     throw new Error(`could not lock a slot of ${this.clone.name}; another session keeps taking them, try again`);

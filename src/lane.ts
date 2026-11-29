@@ -1,6 +1,7 @@
 // A lane: a worktree of a main clone under the lane root, usually a numbered pool slot.
 import fs from 'node:fs';
 import path from 'node:path';
+import { clearMark, readMark, type AgentMark } from './agent.ts';
 import { backupWork } from './backup.ts';
 import { locks } from './checks.ts';
 import { Checkout, MainClone } from './checkout.ts';
@@ -79,6 +80,11 @@ export class Lane extends Checkout {
   /** The jj workspace this lane is, in a colocated jj repository (see jj.ts). */
   jjWorkspace(): JjWorkspace | undefined {
     return workspaceAt(this.clone.jjWorkspaces(), this.dir);
+  }
+
+  /** What the agent in the lane does, as its hooks said last (`lane mark`); null when nothing said. */
+  agentMark(): AgentMark | null {
+    return this.exists ? readMark(this.gitDir()) : null;
   }
 
   meta(): SlotMeta {
@@ -189,6 +195,7 @@ export class Lane extends Checkout {
     if (branch && safe) this.clone.tryGit('branch', '-D', branch);
     if (this.locked !== null) this.clone.tryGit('worktree', 'unlock', this.dir);
     this.setMeta({ task, released: true, releasedAt: Date.now() });
+    clearMark(this.gitDir());
     this.dropClaims();
     const kept = branch ? `; local branch ${branch} ${safe ? 'deleted (its work is on the remote or merged)' : 'kept'}` : '';
     const left = dropEmptyBranch(this.clone, started);

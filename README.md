@@ -110,7 +110,8 @@ lane list                         # every lane: held or free, branch, changes, P
 | `lane new <repo> --pr <n>` | The same, on an existing pull request's branch (tracking it), or on a local `pr-<n>` branch for a PR from a fork. When that branch is checked out already (the slot where the PR is written), the slot is detached at the PR's head instead, and lane says so. |
 | `lane done [<lane>] [--lease ID] [--force]` | Gives the slot back once its work is safe: nothing uncommitted, and its commits on the remote or merged (see Merged). Detaches, deletes the local branch when safe, unlocks. The branch the task started on, when the slot moved off it (a tool in the slot switched to a branch of its own), is deleted too if none of its commits is only here. With `--lease`, only while the slot is still held under that lease: a late give-back from a task that already ended never frees the task that came after. `--force` keeps unpushed commits on the local branch. |
 | `lane free <lane> [--yes] [--force]` | Frees a hold that looks abandoned (see Left-behind holds). Never when work in it would be lost. `--force` frees one that does not look abandoned. |
-| `lane list [--local] [--json]` | Every lane: held (task, for how long, and whether it looks abandoned) or free, branch, local changes, PR and CI (`--local`: no GitHub calls). `--json` prints the same as one JSON array, see For scripts. |
+| `lane list [--local] [--json]` | Every lane: held (task, for how long, and whether it looks abandoned) or free, what its agent does (once `lane mark` said, see What each agent is doing), branch, local changes, PR and CI (`--local`: no GitHub calls). `--json` prints the same as one JSON array, see For scripts. |
+| `lane mark working|waiting|idle|clear [<lane>]` | Notes what the agent in a lane (the one it runs in, or the one named) does, for `lane list`. Run by the agent's hooks, see What each agent is doing. |
 | `lane clean [--yes] [--force]` | Gives back the lanes whose work merged (see Merged), removes lanes whose folder is gone and leftover folders, deletes the task branches given-back slots left with no commits of their own, then fast-forwards the main clones. A merged lane still held stays, since follow-up rounds (review fixes, bugs) reuse it, unless its hold looks abandoned or `--force`; one with a claim or a process in it always stays. |
 | `lane rm <lane> [--force]` | Deletes a slot for good. Refuses a held slot or unpushed work without `--force`. What it would lose is saved first, see Backups. |
 | `lane backups [<repo>]` | The backups lane made before throwing work away, newest first, and how to restore or drop one (see Backups). |
@@ -334,6 +335,42 @@ working folder, so there a shell sitting in the slot is not seen. `lane list` ma
 holds and `lane free` releases them. Claims on shared things end on their own when the lane
 hold they were made under ends (the slot given back or taken for another task).
 
+## What each agent is doing: lane mark
+
+With a few agents running, the question is which one needs you. The agent's own hooks tell
+lane, and `lane list` shows it in an `agent` column, with how long it has lasted:
+
+```text
+lane      state                  agent           branch      local                   PR / CI
+myrepo-1  held: feat/a, 42 min   working 3 min   feat/a      2 changed, 0 unpushed   no PR
+myrepo-2  held: feat/b, 40 min   waiting 12 min  feat/b      0 changed, 1 unpushed   no PR
+myrepo-3  held: feat/c, 2 h      idle 25 min     feat/c      0 changed, 0 unpushed   #12 open pass
+```
+
+- **States.** `working`: in a turn. `waiting`: stopped in the middle for you (a permission
+  prompt, a question). `idle`: its turn ended, the next prompt is yours. `lane mark clear`
+  removes the mark.
+- **Claude Code.** [`examples/agent-status-hooks.json`](examples/agent-status-hooks.json) has
+  the hooks: copy its `hooks` into `~/.claude/settings.json` (every session) or a
+  repository's `.claude/settings.local.json` (lane copies that file into each new lane). A
+  prompt and each finished tool call mark `working`, a permission prompt `waiting`, the end of
+  a turn `idle`, the end of the session clears. Any other agent with hooks can run the same
+  commands; without hooks there is no mark and no column.
+- **Safe in every session.** With no lane named, `lane mark` acts on the lane of the current
+  folder and does nothing (exit 0, a note on stderr) outside a lane. It never prints on stdout,
+  which a hook may hand to the agent, and asks git one question, so it is quick enough for a
+  hook on every tool call (drop `PostToolUse` if you would rather not: a lane then stays
+  `waiting` after you answer a permission prompt, until the turn ends).
+- **Since when.** The same state again keeps its start, so `working 3 min` is the whole turn,
+  not the last tool call. An agent killed without its hooks leaves its last mark: its age
+  shows that, and `lane mark clear <lane>` removes it.
+- **Ends with the hold.** `lane done`, `lane free` and `lane clean` clear the mark, and a
+  task that takes the slot starts without one. The mark is a file in the slot's own git
+  folder (`lane-agent.json`): nothing in the checkout changes, and the slot's idle time
+  (see Left-behind holds) is not reset.
+- `lane list --json` has it as `agent`, e.g. the lanes that need you:
+  `lane list --json --local | jq -r '.[] | select(.agent.state == "waiting") | .name'`.
+
 ## For scripts: lane list --json
 
 `lane list --json` prints one JSON array on stdout and nothing else: one object per lane, slots
@@ -361,6 +398,7 @@ lane list --json --local | jq -r '.[] | select(.state == "free") | .path'   # fr
 | `changed` | Uncommitted and untracked files; `null` when the folder is gone. |
 | `unpushed` | Commits on no remote branch; `null` when detached. |
 | `jj` | In a colocated jj repository, the jj workspace the lane is: `{ "workspace": "myrepo-2", "change": "qxkmkttr" }` (`change`: the change id of its working-copy commit); `null` otherwise (see jj (Jujutsu) repositories). |
+| `agent` | What the lane's agent does, as its hooks said last: `{ "state": "waiting", "since": "2026-11-29T09:30:12.345Z", "ms": 720000 }` (`state`: `working`, `waiting`, `idle`; `ms`: for how long); `null` when nothing said (see What each agent is doing). |
 | `pr` | The branch's newest pull request: `{ "number": 12, "state": "OPEN", "checks": "pass" }` (`state`: `OPEN`, `MERGED`, `CLOSED`; `checks`: `none`, `pass`, `pending`, `fail`), or `null` when it has none. Left out with `--local` and for a detached lane. |
 
 ## How the lanes share
@@ -581,7 +619,8 @@ CI runs both on Ubuntu, Windows and macOS with Node 22.18 and 24.
 | --- | --- |
 | `bin/lane.ts` | Command line |
 | `src/index.ts` | What the command line calls |
-| `src/commands.ts` | new, done, free, port, brief |
+| `src/commands.ts` | new, done, free, mark, port, brief |
+| `src/agent.ts` | What the agent in a lane does (`lane mark`): the slot's `lane-agent.json` |
 | `src/housekeeping.ts` | list, clean, rm |
 | `src/backup.ts` | The backup of a slot's work before it is removed, and `lane backups` |
 | `src/move.ts` | move: a slot between the lane root and the spare root |

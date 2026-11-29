@@ -1,0 +1,22 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "lane mark working" }] }
+    ],
+    "PostToolUse": [
+      { "hooks": [{ "type": "command", "command": "lane mark working" }] }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog",
+        "hooks": [{ "type": "command", "command": "lane mark waiting" }]
+      }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "lane mark idle" }] }
+    ],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "lane mark clear" }] }
+    ]
+  }
+}

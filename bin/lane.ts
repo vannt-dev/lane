@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import {
-  cmdBackups, cmdBrief, cmdBump, cmdClaim, cmdClean, cmdDone, cmdFree, cmdList, cmdLocks, cmdMove, cmdNew, cmdPort, cmdRelease, cmdRemove,
+  cmdBackups, cmdBrief, cmdBump, cmdClaim, cmdClean, cmdDone, cmdFree, cmdList, cmdLocks, cmdMark, cmdMove, cmdNew, cmdPort, cmdRelease, cmdRemove,
   BISECT_MAX, cmdStats, cmdSync, cmdTune, cmdVerify, cmdWith, config, withSlotsFor,
 } from '../src/index.ts';
 
@@ -36,8 +36,14 @@ const HELP = `lane: one git worktree per task, so tasks in one repo run side by 
   lane free <lane> [--yes] [--force]
                              Free a hold that looks abandoned (hours unchanged, no process in it)
   lane list [--local] [--json]
-                             Every lane: held/free (or abandoned), branch, local changes, PR and CI;
+                             Every lane: held/free (or abandoned), what its agent does (once
+                             lane mark said), branch, local changes, PR and CI;
                              --json: one JSON array on stdout, for scripts and agents
+  lane mark working|waiting|idle|clear [<lane>]
+                             Note what the agent in a lane (this one, or the one named) does:
+                             lane list then shows it and for how long. For the agent's hooks
+                             (see examples/agent-status-hooks.json): prints nothing, and does
+                             nothing outside a lane. The mark ends with the hold.
   lane clean [--yes] [--force]
                              Give back the slots whose work merged (GitHub, or found offline),
                              then pull the main clones. A slot still held stays (follow-up
@@ -181,6 +187,7 @@ function main(): number {
   else if (cmd === 'sync' && one) return cmdSync(a, { cmds: values.cmd, push: values.push });
   else if (cmd === 'brief' && b === undefined) cmdBrief(a);
   else if (cmd === 'done' && b === undefined) cmdDone(a, { force: values.force, lease: values.lease });
+  else if (cmd === 'mark' && a !== undefined && extra.length === 0) cmdMark(a, b);
   else if (cmd === 'free' && one) cmdFree(a, { yes: values.yes, force: values.force });
   else if (cmd === 'port' && a !== undefined && extra.length === 0) {
     cmdPort(whole(a, 'the port', 1, 65535), b === undefined ? 0 : whole(b, 'the port offset', 0, config.portStride - 1));
