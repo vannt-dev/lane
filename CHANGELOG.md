@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/vannt-dev/lane/compare/v0.19.0...v0.20.0) (2026-11-29)
+
+
+### Features
+
+* **list:** show what each lane's agent is doing (lane mark) ([#61](https://github.com/vannt-dev/lane/issues/61)) ([1b697a3](https://github.com/vannt-dev/lane/commit/1b697a3bc16459155ceca0ea35c20f6e749bf14b))
+
 ## [0.19.0](https://github.com/vannt-dev/lane/compare/v0.18.0...v0.19.0) (2026-11-24)
 
 
