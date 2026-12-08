@@ -1,7 +1,8 @@
 #!/usr/bin/env node
+import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import {
-  cmdBackups, cmdBrief, cmdBump, cmdClaim, cmdClean, cmdDone, cmdFree, cmdList, cmdLocks, cmdMark, cmdMove, cmdNew, cmdPort, cmdRelease, cmdRemove,
+  cmdBackups, cmdBrief, cmdHook, cmdBump, cmdClaim, cmdClean, cmdDone, cmdFree, cmdList, cmdLocks, cmdMark, cmdMove, cmdNew, cmdPort, cmdRelease, cmdRemove,
   BISECT_MAX, cmdStats, cmdSync, cmdTune, cmdVerify, cmdWith, config, withSlotsFor,
 } from '../src/index.ts';
 
@@ -44,6 +45,13 @@ const HELP = `lane: one git worktree per task, so tasks in one repo run side by 
                              lane list then shows it and for how long. For the agent's hooks
                              (see examples/agent-status-hooks.json): prints nothing, and does
                              nothing outside a lane. The mark ends with the hold.
+  lane hook worktree-create | worktree-remove [--force]
+                             Claude Code's WorktreeCreate and WorktreeRemove hooks (see
+                             examples/claude-worktree-hooks.json): claude --worktree, subagents
+                             with isolation "worktree" and the like get a lane slot. Reads the
+                             hook's JSON on stdin; create prints the slot's path, remove gives
+                             the slot back as lane done --lease does (--force: unpushed commits
+                             stay on the local branch); a slot lane new took is left alone
   lane clean [--yes] [--force]
                              Give back the slots whose work merged (GitHub, or found offline),
                              then pull the main clones. A slot still held stays (follow-up
@@ -188,6 +196,7 @@ function main(): number {
   else if (cmd === 'brief' && b === undefined) cmdBrief(a);
   else if (cmd === 'done' && b === undefined) cmdDone(a, { force: values.force, lease: values.lease });
   else if (cmd === 'mark' && a !== undefined && extra.length === 0) cmdMark(a, b);
+  else if (cmd === 'hook' && one) cmdHook(a, fs.readFileSync(0, 'utf8'), { force: values.force });
   else if (cmd === 'free' && one) cmdFree(a, { yes: values.yes, force: values.force });
   else if (cmd === 'port' && a !== undefined && extra.length === 0) {
     cmdPort(whole(a, 'the port', 1, 65535), b === undefined ? 0 : whole(b, 'the port offset', 0, config.portStride - 1));

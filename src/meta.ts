@@ -19,6 +19,8 @@ export interface SlotMeta {
   pool?: string;
   /** The branch the task started on; none for a detached slot. */
   branch?: string;
+  /** The lease of the hold Claude Code's WorktreeCreate hook took: its WorktreeRemove ends only that one. */
+  hookLease?: string;
 }
 
 function metaFile(dir: string): string | null {

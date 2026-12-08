@@ -38,7 +38,27 @@ export function tryRun(cmd: string, args: readonly string[], cwd?: string, input
  */
 export function runLive(commandLine: string, cwd: string, extra: Record<string, string> = {}): boolean {
   const env = { ...gitEnv(), ...extra };
-  return spawnSync(commandLine, { cwd, env, shell: true, stdio: 'inherit', windowsHide: true }).status === 0;
+  return spawnSync(commandLine, { cwd, env, shell: true, stdio: liveStdio, windowsHide: true }).status === 0;
+}
+
+/** Where runLive's commands write: the terminal, or stderr while stdout carries an answer. */
+let liveStdio: 'inherit' | ['ignore', number, number] = 'inherit';
+
+/**
+ * Runs `fn` with everything lane and the commands it starts print sent to stderr, so stdout
+ * holds only what the caller writes there afterwards (a hook's answer to Claude Code).
+ */
+export function withOutputOnStderr<T>(fn: () => T): T {
+  const log = console.log;
+  const before = liveStdio;
+  console.log = console.error;
+  liveStdio = ['ignore', 2, 2];
+  try {
+    return fn();
+  } finally {
+    console.log = log;
+    liveStdio = before;
+  }
 }
 
 /**
