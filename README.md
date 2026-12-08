@@ -112,6 +112,7 @@ lane list                         # every lane: held or free, branch, changes, P
 | `lane free <lane> [--yes] [--force]` | Frees a hold that looks abandoned (see Left-behind holds). Never when work in it would be lost. `--force` frees one that does not look abandoned. |
 | `lane list [--local] [--json]` | Every lane: held (task, for how long, and whether it looks abandoned) or free, what its agent does (once `lane mark` said, see What each agent is doing), branch, local changes, PR and CI (`--local`: no GitHub calls). `--json` prints the same as one JSON array, see For scripts. |
 | `lane mark working|waiting|idle|clear [<lane>]` | Notes what the agent in a lane (the one it runs in, or the one named) does, for `lane list`. Run by the agent's hooks, see What each agent is doing. |
+| `lane hook worktree-create\|worktree-remove [--force]` | Claude Code's WorktreeCreate and WorktreeRemove hooks: `claude --worktree` and the like take and give back a lane slot, see Claude Code's --worktree on lane slots. |
 | `lane clean [--yes] [--force]` | Gives back the lanes whose work merged (see Merged), removes lanes whose folder is gone and leftover folders, deletes the task branches given-back slots left with no commits of their own, then fast-forwards the main clones. A merged lane still held stays, since follow-up rounds (review fixes, bugs) reuse it, unless its hold looks abandoned or `--force`; one with a claim or a process in it always stays. |
 | `lane rm <lane> [--force]` | Deletes a slot for good. Refuses a held slot or unpushed work without `--force`. What it would lose is saved first, see Backups. |
 | `lane backups [<repo>]` | The backups lane made before throwing work away, newest first, and how to restore or drop one (see Backups). |
@@ -370,6 +371,39 @@ myrepo-3  held: feat/c, 2 h      idle 25 min     feat/c      0 changed, 0 unpush
   (see Left-behind holds) is not reset.
 - `lane list --json` has it as `agent`, e.g. the lanes that need you:
   `lane list --json --local | jq -r '.[] | select(.agent.state == "waiting") | .name'`.
+
+## Claude Code's --worktree on lane slots: lane hook
+
+`claude --worktree <name>` (and the `EnterWorktree` tool, subagents with
+`isolation: "worktree"`, workflows, background sessions) makes a git worktree of its own under
+`.claude/worktrees`. Claude Code's `WorktreeCreate` and `WorktreeRemove` hooks replace that, and
+`lane hook` answers them with lane slots: the worktree gets a slot of the repository (the one
+the name holds already, else as `lane new` picks one), set up like any other (local files,
+dependencies, `CLAUDE.local.md`, `postCreate`), and shows in `lane list`.
+
+[`examples/claude-worktree-hooks.json`](examples/claude-worktree-hooks.json) has both hooks: copy
+its `hooks` into the `.claude/settings.local.json` of each repository lane manages (lane copies
+that file into new lanes, so a session in a lane gets them too). Not in `~/.claude/settings.json`:
+a hook replaces Claude Code's own worktrees everywhere, and in a repository outside
+`LANE_REPOS` `lane hook worktree-create` refuses, so `--worktree` would fail there.
+
+- **Create.** Reads the hook's JSON on stdin (`cwd`: the main clone, a folder in it or one of
+  its lanes; `name`: the task and branch name) and prints the slot's path as the only line on
+  stdout; what lane and the setup commands print goes to stderr. The same name again (a session
+  resumed with the worktree kept) gets the same slot.
+- **Remove.** When you leave the session and choose to remove the worktree, lane gives the slot
+  back as `lane done --lease` does: it refuses (and Claude Code keeps the worktree) while the
+  slot has uncommitted changes or commits on no remote branch, so push first or run `lane done`
+  later. Claude Code sends no "force" with the hook: to give back slots with unpushed commits
+  anyway (kept on the local branch, as `lane done --force`), set the command to
+  `lane hook worktree-remove --force`. Uncommitted changes always stay. A slot `lane new` took,
+  or one given back since, is left alone.
+- **Set both.** With `WorktreeCreate` alone, Claude Code falls back to removing the slot's
+  folder on exit (as `git worktree remove --force` would).
+- **Subagents and workflows.** Claude Code keeps their worktrees and never runs
+  `WorktreeRemove` for them: give those slots back with `lane done` or `lane clean`.
+- **`.worktreeinclude`** is not read with the hooks set: lane copies the local files it copies
+  for `lane new` (`.lanecopy` for more).
 
 ## For scripts: lane list --json
 

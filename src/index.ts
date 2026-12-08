@@ -1,5 +1,6 @@
 // Everything the command line calls.
 export { cmdBackups } from './backup.ts';
+export { cmdHook } from './claude-hook.ts';
 export { cmdBrief, cmdDone, cmdFree, cmdMark, cmdNew, cmdPort } from './commands.ts';
 export { cmdClean, cmdList, cmdRemove } from './housekeeping.ts';
 export { config, withSlotsFor } from './config.ts';
