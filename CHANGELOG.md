@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/vannt-dev/lane/compare/v0.20.0...v0.21.0) (2026-12-08)
+
+
+### Features
+
+* **hook:** give claude --worktree lane slots (lane hook) ([#66](https://github.com/vannt-dev/lane/issues/66)) ([a950dd9](https://github.com/vannt-dev/lane/commit/a950dd91691f02ee0a50c0beb7781524186f37af))
+
 ## [0.20.0](https://github.com/vannt-dev/lane/compare/v0.19.0...v0.20.0) (2026-11-29)
 
 
